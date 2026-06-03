@@ -1,0 +1,24 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: incident-management-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/sdapro
+    username: sdapro
+    password: sdapro123
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: sdapro
+    password: sdapro123
+
+sdapro:
+  ingestion:
+    enabled: true

@@ -1,0 +1,6 @@
+com\sdapro\publisher\EventBusPublisher.class
+com\sdapro\subscribers\AuditEventLogger.class
+com\sdapro\subscribers\NotificationDispatcher.class
+com\sdapro\event_bus\EventBusConfiguration.class
+com\sdapro\publisher\EventBusPublisher$EventObserver.class
+com\sdapro\subscribers\DashboardUpdater.class

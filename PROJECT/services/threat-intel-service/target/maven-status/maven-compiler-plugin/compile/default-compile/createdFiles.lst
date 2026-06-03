@@ -1,0 +1,8 @@
+com\sdapro\config\ThreatIntelRabbitConfig.class
+com\sdapro\services\adapter\ThreatIntelProvider.class
+com\sdapro\services\adapter\VirusTotalAdapter.class
+com\sdapro\services\proxy\CachingProxy.class
+com\sdapro\services\ThreatIntelService.class
+com\sdapro\services\adapter\MISPAdapter.class
+com\sdapro\ThreatIntelApplication.class
+com\sdapro\config\DataSourceConfig.class

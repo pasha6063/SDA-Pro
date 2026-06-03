@@ -1,0 +1,4 @@
+com\sdapro\config\DataSourceConfig.class
+com\sdapro\AuditApplication.class
+com\sdapro\config\AuditRabbitConfig.class
+com\sdapro\services\AuditService.class

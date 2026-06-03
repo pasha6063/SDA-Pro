@@ -1,0 +1,17 @@
+com\sdapro\domain\state\ClosedState.class
+com\sdapro\domain\state\EradicationState.class
+com\sdapro\config\WebConfig.class
+com\sdapro\controllers\IncidentController.class
+com\sdapro\config\DataSourceConfig.class
+com\sdapro\domain\state\NewState.class
+com\sdapro\domain\state\UnderTriageState.class
+com\sdapro\domain\state\PostIncidentReviewState.class
+com\sdapro\domain\state\ContainmentState.class
+com\sdapro\services\IncidentService$Incident.class
+com\sdapro\IncidentManagementApplication.class
+com\sdapro\config\IncidentRabbitConfig.class
+com\sdapro\controllers\IncidentController$IncidentRequest.class
+com\sdapro\domain\state\IncidentState.class
+com\sdapro\services\IncidentService$IncidentRepository.class
+com\sdapro\services\IncidentService.class
+com\sdapro\domain\state\RecoveryState.class

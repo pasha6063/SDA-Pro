@@ -1,0 +1,273 @@
+@startuml SDA-Pro Architecture
+!define AWSPUML https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v14.0/dist
+!include AWSPUML/Common.puml
+!include AWSPUML/SecurityIdentityCompliance/SecurityHub.puml
+
+title SDA-Pro Security Incident Response Architecture
+
+package "Alert Ingestion Layer" #FFE4B5 {
+    class AlertService {
+        - normalizerFactory: AlertNormalizerFactory
+        - splunkNormalizer: SplunkNormalizer
+        - crowdStrikeNormalizer: CrowdStrikeNormalizer
+        - firewallNormalizer: FirewallNormalizer
+        - alertRepository: AlertRepository
+        + ingestAlert(request): UUID
+    }
+    
+    interface AlertNormalizer {
+        + normalize(): CanonicalAlert
+        + supports(sourceType): boolean
+    }
+    
+    class AlertNormalizerFactory {
+        - normalizers: List<AlertNormalizer>
+        + createNormalizer(sourceType): AlertNormalizer
+    }
+    
+    class SplunkNormalizer {
+        + normalize(): CanonicalAlert
+    }
+    
+    class CrowdStrikeNormalizer {
+        + normalize(): CanonicalAlert
+    }
+    
+    class FirewallNormalizer {
+        + normalize(): CanonicalAlert
+    }
+    
+    AlertService --> AlertNormalizerFactory : uses
+    AlertNormalizerFactory --> AlertNormalizer : creates
+    SplunkNormalizer ..|> AlertNormalizer
+    CrowdStrikeNormalizer ..|> AlertNormalizer
+    FirewallNormalizer ..|> AlertNormalizer
+}
+
+package "Enrichment & Correlation Layer" #E0FFFF {
+    class EnrichmentService {
+        - pipeline: EnrichmentPipeline
+        - deduplicationHandler: DeduplicationHandler
+        - geoIPHandler: GeoIPHandler
+        - threatIntelHandler: ThreatIntelHandler
+        - classificationHandler: ClassificationHandler
+        + enrichAlert(event): void
+    }
+    
+    class EnrichmentPipeline {
+        - dedup: DeduplicationHandler
+        - geoIP: GeoIPHandler
+        - threatIntel: ThreatIntelHandler
+        - classification: ClassificationHandler
+        + process(alertId, sourceIp, severity): AlertContext
+    }
+    
+    abstract class EnrichmentHandler {
+        # nextHandler: EnrichmentHandler
+        + handle(alert): void
+        # {abstract} doHandle(alert): void
+        + setNext(next): EnrichmentHandler
+    }
+    
+    class DeduplicationHandler {
+        # doHandle(alert): void
+    }
+    
+    class GeoIPHandler {
+        # doHandle(alert): void
+    }
+    
+    class ThreatIntelHandler {
+        # doHandle(alert): void
+    }
+    
+    class ClassificationHandler {
+        # doHandle(alert): void
+    }
+    
+    EnrichmentService --> EnrichmentPipeline : uses
+    EnrichmentPipeline --> EnrichmentHandler : chains
+    DeduplicationHandler --|> EnrichmentHandler
+    GeoIPHandler --|> EnrichmentHandler
+    ThreatIntelHandler --|> EnrichmentHandler
+    ClassificationHandler --|> EnrichmentHandler
+    EnrichmentHandler --> EnrichmentHandler : nextHandler
+}
+
+package "Incident Management Layer" #F0F8FF {
+    class IncidentService {
+        - currentState: IncidentState
+        - rabbitTemplate: RabbitTemplate
+        + handleIncident(incident): void
+    }
+    
+    interface IncidentState {
+        + getName(): String
+        + beginTriage(incident): void
+        + initiateContainment(incident): void
+        + beginEradication(incident): void
+        + beginRecovery(incident): void
+        + close(incident): void
+    }
+    
+    class NewState {
+        + getName(): String
+    }
+    
+    class ContainmentState {
+        + getName(): String
+    }
+    
+    class EradicationState {
+        + getName(): String
+    }
+    
+    class RecoveryState {
+        + getName(): String
+    }
+    
+    class ClosedState {
+        + getName(): String
+    }
+    
+    IncidentService --> IncidentState : manages
+    NewState ..|> IncidentState
+    ContainmentState ..|> IncidentState
+    EradicationState ..|> IncidentState
+    RecoveryState ..|> IncidentState
+    ClosedState ..|> IncidentState
+}
+
+package "Response Orchestration Layer" #FFE4E1 {
+    class ResponseService {
+        - aggressiveStrategy: AggressiveContainmentStrategy
+        - balancedStrategy: BalancedResponseStrategy
+        - watchStrategy: WatchAndWaitStrategy
+        + executeResponse(event): void
+        - selectStrategy(severity): ResponseStrategy
+    }
+    
+    interface ResponseStrategy {
+        + getName(): String
+        + determineActions(severity, assetCriticality): List<String>
+    }
+    
+    class AggressiveContainmentStrategy {
+        + determineActions(severity, assetCriticality): List<String>
+    }
+    
+    class BalancedResponseStrategy {
+        + determineActions(severity, assetCriticality): List<String>
+    }
+    
+    class WatchAndWaitStrategy {
+        + determineActions(severity, assetCriticality): List<String>
+    }
+    
+    ResponseService --> ResponseStrategy : selects
+    AggressiveContainmentStrategy ..|> ResponseStrategy
+    BalancedResponseStrategy ..|> ResponseStrategy
+    WatchAndWaitStrategy ..|> ResponseStrategy
+}
+
+package "Threat Intelligence Layer" #FFFACD {
+    class ThreatIntelService {
+        - virusTotalAdapter: VirusTotalAdapter
+        - mispAdapter: MISPAdapter
+        - cachingProxy: CachingProxy
+        + enrichThreatIntel(event): void
+        - queryThreatIntel(provider, indicator): String
+    }
+    
+    interface ThreatIntelProvider {
+        + queryReputation(): String
+    }
+    
+    class VirusTotalAdapter {
+        + queryReputation(): String
+    }
+    
+    class MISPAdapter {
+        + queryReputation(): String
+    }
+    
+    class CachingProxy {
+        - cache: Map<String, String>
+        + get(key, provider): String
+    }
+    
+    ThreatIntelService --> VirusTotalAdapter : adapts
+    ThreatIntelService --> MISPAdapter : adapts
+    ThreatIntelService --> CachingProxy : uses
+    VirusTotalAdapter ..|> ThreatIntelProvider
+    MISPAdapter ..|> ThreatIntelProvider
+}
+
+package "Shared Infrastructure" #F5F5F5 {
+    interface DomainEvents {
+        + AlertIngestedEvent
+        + AlertEnrichedEvent
+        + IncidentCreatedEvent
+        + IncidentStateChangedEvent
+        + ResponseActionExecutedEvent
+    }
+    
+    class CanonicalAlert {
+        - id: UUID
+        - sourceType: AlertSourceType
+        - severity: Severity
+        - sourceIp: String
+        - destinationIp: String
+        - description: String
+        - rawAttributes: Map
+        - detectedAt: Instant
+        - ingestedAt: Instant
+    }
+    
+    interface EventBusPublisher {
+        + publish(event): void
+    }
+}
+
+' Event Flow Connections
+AlertService --> DomainEvents : publishes AlertIngestedEvent
+EnrichmentService --> DomainEvents : publishes AlertEnrichedEvent
+IncidentService --> DomainEvents : publishes IncidentCreatedEvent
+ResponseService --> DomainEvents : publishes ResponseActionExecutedEvent
+
+' Data Model Connections
+AlertService --> CanonicalAlert : creates
+EnrichmentService --> CanonicalAlert : enriches
+IncidentService --> CanonicalAlert : references
+
+note right of AlertService
+  PATTERN: Factory Method
+  Creates appropriate normalizer
+  based on alert source type
+end note
+
+note right of EnrichmentService
+  PATTERN: Chain of Responsibility
+  Each handler enriches alert
+  and passes to next handler
+end note
+
+note right of IncidentService
+  PATTERN: State
+  Behavior changes based on
+  incident lifecycle state
+end note
+
+note right of ResponseService
+  PATTERN: Strategy
+  Selects response strategy
+  based on severity level
+end note
+
+note right of ThreatIntelService
+  PATTERN: Adapter + Proxy
+  Adapts external threat
+  intelligence services
+end note
+
+@enduml

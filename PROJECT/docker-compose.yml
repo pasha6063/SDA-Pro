@@ -1,0 +1,187 @@
+version: '3.8'
+
+services:
+  # ── Infrastructure ─────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: sdapro
+      POSTGRES_USER: sdapro
+      POSTGRES_PASSWORD: sdapro123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/migration/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sdapro"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"   # Management UI — login: guest/guest
+    environment:
+      RABBITMQ_DEFAULT_USER: sdapro
+      RABBITMQ_DEFAULT_PASS: sdapro123
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── SOA Services ───────────────────────────────────────────
+  alert-ingestion-service:
+    build: ./services/alert-ingestion-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sdapro
+      SPRING_DATASOURCE_USERNAME: sdapro
+      SPRING_DATASOURCE_PASSWORD: sdapro123
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: sdapro
+      SPRING_RABBITMQ_PASSWORD: sdapro123
+      SERVER_PORT: 8081
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  enrichment-correlation-service:
+    build: ./services/enrichment-correlation-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sdapro
+      SPRING_DATASOURCE_USERNAME: sdapro
+      SPRING_DATASOURCE_PASSWORD: sdapro123
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: sdapro
+      SPRING_RABBITMQ_PASSWORD: sdapro123
+      SPRING_REDIS_HOST: redis
+      SERVER_PORT: 8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  incident-management-service:
+    build: ./services/incident-management-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sdapro
+      SPRING_DATASOURCE_USERNAME: sdapro
+      SPRING_DATASOURCE_PASSWORD: sdapro123
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: sdapro
+      SPRING_RABBITMQ_PASSWORD: sdapro123
+      SERVER_PORT: 8083
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  response-orchestration-service:
+    build: ./services/response-orchestration-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sdapro
+      SPRING_DATASOURCE_USERNAME: sdapro
+      SPRING_DATASOURCE_PASSWORD: sdapro123
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: sdapro
+      SPRING_RABBITMQ_PASSWORD: sdapro123
+      THREAT_INTEL_SERVICE_URL: http://threat-intel-service:8085
+      NOTIFICATION_SERVICE_URL: http://notification-service:8086
+      SERVER_PORT: 8084
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  threat-intel-service:
+    build: ./services/threat-intel-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_REDIS_HOST: redis
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: sdapro
+      SPRING_RABBITMQ_PASSWORD: sdapro123
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-mock-key}
+      SERVER_PORT: 8085
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build: ./services/notification-service
+    ports:
+      - "8086:8086"
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: sdapro
+      SPRING_RABBITMQ_PASSWORD: sdapro123
+      NOTIFICATION_MODE: ${NOTIFICATION_MODE:-mock}
+      SERVER_PORT: 8086
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  audit-service:
+    build: ./services/audit-service
+    ports:
+      - "8087:8087"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sdapro
+      SPRING_DATASOURCE_USERNAME: sdapro
+      SPRING_DATASOURCE_PASSWORD: sdapro123
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: sdapro
+      SPRING_RABBITMQ_PASSWORD: sdapro123
+      SERVER_PORT: 8087
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ── SOC Dashboard ──────────────────────────────────────────
+  soc-dashboard:
+    build: ./soc-dashboard
+    ports:
+      - "3000:3000"
+    environment:
+      REACT_APP_ALERT_SERVICE_URL: http://localhost:8081
+      REACT_APP_INCIDENT_SERVICE_URL: http://localhost:8083
+      REACT_APP_RESPONSE_SERVICE_URL: http://localhost:8084
+      REACT_APP_AUDIT_SERVICE_URL: http://localhost:8087
+    depends_on:
+      - incident-management-service
+
+volumes:
+  postgres_data:

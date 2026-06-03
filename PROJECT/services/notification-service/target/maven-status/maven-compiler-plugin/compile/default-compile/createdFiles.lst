@@ -1,0 +1,4 @@
+com\sdapro\config\DataSourceConfig.class
+com\sdapro\config\NotificationRabbitConfig.class
+com\sdapro\NotificationApplication.class
+com\sdapro\services\NotificationService.class
